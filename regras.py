@@ -1,15 +1,7 @@
 def montar_transigentes(condutor, proprietario, beneficiario):
-    """
-    Define a ordem das pessoas no termo.
-
-    1º transigente = empresa
-    2º transigente = condutor
-    3º/4º = proprietário e/ou beneficiário, quando forem pessoas distintas
-    """
-
     transigentes = []
 
-    # Segundo transigente: sempre o condutor
+    # 2º transigente: sempre o condutor
     transigentes.append({
         "numero": 2,
         "papel": "condutor",
@@ -24,7 +16,7 @@ def montar_transigentes(condutor, proprietario, beneficiario):
             "dados": proprietario
         })
 
-    # Beneficiário só entra como nova pessoa se ainda não estiver no termo
+    # Beneficiário só entra se for outra pessoa
     cpfs_existentes = [
         transigente["dados"]["cpf"]
         for transigente in transigentes

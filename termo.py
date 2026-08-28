@@ -18,6 +18,9 @@ def criar_termo(
 
     return {
         "empresa": empresa,
+        "condutor": condutor,
+        "proprietario": proprietario,
+        "beneficiario": beneficiario,
         "transigentes": transigentes,
         "ocorrencia": ocorrencia,
         "pagamento": pagamento,
