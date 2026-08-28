@@ -1,4 +1,7 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import sys
+
 from docxtpl import DocxTemplate
 
 from formatadores import (
@@ -13,8 +16,34 @@ from formatadores import (
 )
 
 
-PASTA_MODELOS = Path("modelos")
-PASTA_SAIDA = Path("saida")
+def obter_pasta_base():
+    """
+    Retorna a pasta base da aplicação.
+
+    Durante o desenvolvimento, usa a pasta onde está este arquivo.
+    Quando o programa estiver empacotado pelo PyInstaller, usa a
+    pasta temporária criada para os arquivos incluídos no executável.
+    """
+    if getattr(
+        sys,
+        "frozen",
+        False
+    ):
+        return Path(
+            sys._MEIPASS
+        )
+
+    return Path(
+        __file__
+    ).resolve().parent
+
+
+PASTA_BASE = obter_pasta_base()
+
+PASTA_MODELOS = (
+    PASTA_BASE
+    / "modelos"
+)
 
 
 def preparar_transigente(transigente):
@@ -438,11 +467,62 @@ def escolher_modelo(termo):
 
 
 # ============================================================
-# GERAR DOCUMENTO
+# NOME SUGERIDO DO ARQUIVO
 # ============================================================
 
-def gerar_documento(termo):
-    PASTA_SAIDA.mkdir(
+def sugerir_nome_arquivo(
+    termo,
+    extensao=".docx"
+):
+    nome_condutor = (
+        termo["condutor"]["nome"]
+        .strip()
+    )
+
+    placa = (
+        termo["ocorrencia"]["veiculo"]["placa"]
+        .strip()
+        .upper()
+    )
+
+    nome = (
+        f"TERMO - {nome_condutor} - {placa}"
+    )
+
+    # Remove caracteres que não podem ser usados
+    # em nomes de arquivo no Windows.
+    caracteres_invalidos = '<>:"/\\|?*'
+
+    for caractere in caracteres_invalidos:
+        nome = nome.replace(
+            caractere,
+            "-"
+        )
+
+    if not extensao.startswith("."):
+        extensao = f".{extensao}"
+
+    return f"{nome}{extensao}"
+
+
+# ============================================================
+# GERAR DOCUMENTO WORD
+# ============================================================
+
+def gerar_documento(
+    termo,
+    caminho_saida
+):
+    caminho_saida = Path(
+        caminho_saida
+    )
+
+    if caminho_saida.suffix.lower() != ".docx":
+        caminho_saida = caminho_saida.with_suffix(
+            ".docx"
+        )
+
+    caminho_saida.parent.mkdir(
         parents=True,
         exist_ok=True
     )
@@ -463,19 +543,167 @@ def gerar_documento(termo):
         contexto
     )
 
-    nome_pessoa = (
-        termo["condutor"]["nome"]
-        .strip()
-        .replace(" ", "_")
-    )
-
-    caminho_saida = (
-        PASTA_SAIDA
-        / f"TERMO_{nome_pessoa}.docx"
-    )
-
     documento.save(
         caminho_saida
     )
 
     return caminho_saida
+
+
+# ============================================================
+# CONVERTER WORD PARA PDF
+# ============================================================
+
+def converter_docx_para_pdf(
+    caminho_docx,
+    caminho_pdf
+):
+    try:
+        import win32com.client
+
+    except ImportError as erro:
+        raise RuntimeError(
+            "O componente necessário para gerar PDF não está instalado. "
+            "Instale a dependência 'pywin32'."
+        ) from erro
+
+    caminho_docx = Path(
+        caminho_docx
+    ).resolve()
+
+    caminho_pdf = Path(
+        caminho_pdf
+    ).resolve()
+
+    caminho_pdf.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    word = None
+    documento = None
+
+    try:
+        word = win32com.client.DispatchEx(
+            "Word.Application"
+        )
+
+        word.Visible = False
+        word.DisplayAlerts = 0
+
+        documento = word.Documents.Open(
+            str(caminho_docx)
+        )
+
+        # 17 = wdFormatPDF
+        documento.SaveAs(
+            str(caminho_pdf),
+            FileFormat=17
+        )
+
+    except Exception as erro:
+        raise RuntimeError(
+            "Não foi possível converter o documento para PDF. "
+            "Verifique se o Microsoft Word está instalado e funcionando."
+        ) from erro
+
+    finally:
+        if documento is not None:
+            try:
+                documento.Close(
+                    SaveChanges=False
+                )
+            except Exception:
+                pass
+
+        if word is not None:
+            try:
+                word.Quit()
+            except Exception:
+                pass
+
+    return caminho_pdf
+
+
+# ============================================================
+# GERAR SAÍDA
+# ============================================================
+
+def gerar_saida(
+    termo,
+    caminho_saida,
+    formato
+):
+    formato = formato.lower().strip()
+    caminho_saida = Path(
+        caminho_saida
+    )
+
+    if formato == "word":
+        caminho_docx = caminho_saida.with_suffix(
+            ".docx"
+        )
+
+        arquivo_word = gerar_documento(
+            termo,
+            caminho_docx
+        )
+
+        return {
+            "word": arquivo_word,
+            "pdf": None
+        }
+
+    if formato == "pdf":
+        caminho_pdf = caminho_saida.with_suffix(
+            ".pdf"
+        )
+
+        with TemporaryDirectory() as pasta_temporaria:
+            caminho_docx_temporario = (
+                Path(pasta_temporaria)
+                / "termo_temporario.docx"
+            )
+
+            gerar_documento(
+                termo,
+                caminho_docx_temporario
+            )
+
+            arquivo_pdf = converter_docx_para_pdf(
+                caminho_docx_temporario,
+                caminho_pdf
+            )
+
+        return {
+            "word": None,
+            "pdf": arquivo_pdf
+        }
+
+    if formato == "ambos":
+        caminho_docx = caminho_saida.with_suffix(
+            ".docx"
+        )
+
+        caminho_pdf = caminho_saida.with_suffix(
+            ".pdf"
+        )
+
+        arquivo_word = gerar_documento(
+            termo,
+            caminho_docx
+        )
+
+        arquivo_pdf = converter_docx_para_pdf(
+            arquivo_word,
+            caminho_pdf
+        )
+
+        return {
+            "word": arquivo_word,
+            "pdf": arquivo_pdf
+        }
+
+    raise ValueError(
+        "Formato de saída inválido."
+    )

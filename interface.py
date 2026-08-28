@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 from datetime import datetime, date
 import os
@@ -15,20 +15,58 @@ from dados import (
 )
 
 from termo import criar_termo
-from gerador import gerar_documento
+from gerador import gerar_saida, sugerir_nome_arquivo
 
 
 class GeradorTermosApp:
     def __init__(self, root):
         self.root = root
 
-        self.root.title("Gerador de Termos de Acordo")
+        self.root.title("Gerador de Termos de Acordo — v1.0.0")
         self.root.geometry("1280x860")
         self.root.minsize(1100, 720)
 
+        self.configurar_icone()
         self.configurar_estilo()
         self.criar_area_rolagem()
         self.criar_interface()
+
+    # =========================================================
+    # ÍCONE
+    # =========================================================
+
+    def configurar_icone(self):
+        try:
+            import sys
+
+            if getattr(
+                sys,
+                "frozen",
+                False
+            ):
+                pasta_base = Path(
+                    sys._MEIPASS
+                )
+            else:
+                pasta_base = Path(
+                    __file__
+                ).resolve().parent
+
+            caminho_icone = (
+                pasta_base
+                / "assets"
+                / "gerador_termos.ico"
+            )
+
+            if caminho_icone.exists():
+                self.root.iconbitmap(
+                    str(caminho_icone)
+                )
+
+        except Exception:
+            # O ícone é apenas visual.
+            # Uma falha nele não deve impedir o programa de abrir.
+            pass
 
     # =========================================================
     # ESTILO
@@ -149,7 +187,21 @@ class GeradorTermosApp:
             row=0,
             column=0,
             columnspan=2,
-            pady=(0, 12)
+            pady=(0, 2)
+        )
+
+        versao = ttk.Label(
+            self.container,
+            text="v1.0.0",
+            foreground="#666666"
+        )
+
+        versao.grid(
+            row=0,
+            column=1,
+            sticky="e",
+            padx=(0, 8),
+            pady=(0, 2)
         )
 
         # -----------------------------------------------------
@@ -757,7 +809,68 @@ class GeradorTermosApp:
         )
 
         # -----------------------------------------------------
-        # BOTÃO GERAR
+        # 10. FORMATO DO ARQUIVO
+        # -----------------------------------------------------
+
+        frame_formato = self.criar_secao(
+            self.container,
+            "10. Formato do arquivo"
+        )
+
+        frame_formato.grid(
+            row=7,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            padx=5,
+            pady=6
+        )
+
+        self.formato_saida_var = tk.StringVar(
+            value="word"
+        )
+
+        ttk.Radiobutton(
+            frame_formato,
+            text="Word (.docx)",
+            variable=self.formato_saida_var,
+            value="word"
+        ).grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=8,
+            pady=6
+        )
+
+        ttk.Radiobutton(
+            frame_formato,
+            text="PDF (.pdf)",
+            variable=self.formato_saida_var,
+            value="pdf"
+        ).grid(
+            row=0,
+            column=1,
+            sticky="w",
+            padx=8,
+            pady=6
+        )
+
+        ttk.Radiobutton(
+            frame_formato,
+            text="Word + PDF",
+            variable=self.formato_saida_var,
+            value="ambos"
+        ).grid(
+            row=0,
+            column=2,
+            sticky="w",
+            padx=8,
+            pady=6
+        )
+
+        # -----------------------------------------------------
+        # BOTÕES
         # -----------------------------------------------------
 
         frame_botao = ttk.Frame(
@@ -765,10 +878,21 @@ class GeradorTermosApp:
         )
 
         frame_botao.grid(
-            row=7,
+            row=8,
             column=0,
             columnspan=2,
             pady=(15, 25)
+        )
+
+        ttk.Button(
+            frame_botao,
+            text="Limpar formulário",
+            command=self.limpar_formulario
+        ).pack(
+            side="left",
+            padx=(0, 10),
+            ipadx=18,
+            ipady=10
         )
 
         ttk.Button(
@@ -777,6 +901,7 @@ class GeradorTermosApp:
             command=self.gerar,
             style="Gerar.TButton"
         ).pack(
+            side="left",
             ipadx=45,
             ipady=10
         )
@@ -1303,6 +1428,167 @@ class GeradorTermosApp:
     # INTERAÇÕES
     # =========================================================
 
+    def limpar_campos_pessoa(self, campos):
+        for nome_campo in [
+            "nome",
+            "cpf",
+            "rg",
+            "logradouro",
+            "numero",
+            "complemento",
+            "bairro",
+            "cidade",
+            "cep"
+        ]:
+            campos[nome_campo].delete(
+                0,
+                tk.END
+            )
+
+        campos["genero"].set(
+            "Masculino"
+        )
+
+        campos["uf"].set(
+            "MG"
+        )
+
+    def limpar_formulario(self):
+        confirmar = messagebox.askyesno(
+            "Limpar formulário",
+            (
+                "Deseja apagar todos os dados preenchidos "
+                "e iniciar um novo termo?"
+            ),
+            parent=self.root
+        )
+
+        if not confirmar:
+            return
+
+        self.combo_empresa.current(
+            0
+        )
+
+        self.limpar_campos_pessoa(
+            self.condutor
+        )
+
+        self.limpar_campos_pessoa(
+            self.proprietario
+        )
+
+        self.limpar_campos_pessoa(
+            self.outro_beneficiario
+        )
+
+        self.condutor_proprietario_var.set(
+            False
+        )
+
+        self.beneficiario_tipo_var.set(
+            "proprietario"
+        )
+
+        self.data_ocorrencia.delete(
+            0,
+            tk.END
+        )
+
+        self.hora_ocorrencia.delete(
+            0,
+            tk.END
+        )
+
+        self.descricao_ocorrencia.set(
+            "conduzia"
+        )
+
+        for campo in [
+            self.veiculo_modelo,
+            self.veiculo_placa,
+            self.veiculo_chassi,
+            self.veiculo_cor
+        ]:
+            campo.delete(
+                0,
+                tk.END
+            )
+
+        for campo in [
+            self.coletivo_numero,
+            self.coletivo_placa,
+            self.coletivo_chassi
+        ]:
+            campo.delete(
+                0,
+                tk.END
+            )
+
+        self.valor.delete(
+            0,
+            tk.END
+        )
+
+        self.forma_pagamento_var.set(
+            "pix"
+        )
+
+        self.formato_saida_var.set(
+            "word"
+        )
+
+        self.chave_pix.delete(
+            0,
+            tk.END
+        )
+
+        for campo in [
+            self.banco,
+            self.agencia,
+            self.conta
+        ]:
+            campo.delete(
+                0,
+                tk.END
+            )
+
+        agora = datetime.now()
+
+        meses = [
+            "",
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro"
+        ]
+
+        self.data_termo_var.set(
+            (
+                f"{agora.day} de "
+                f"{meses[agora.month]} de "
+                f"{agora.year}"
+            )
+        )
+
+        self.atualizar_proprietario()
+        self.atualizar_beneficiario()
+        self.atualizar_pagamento()
+
+        self.canvas.yview_moveto(
+            0
+        )
+
+        self.condutor["nome"].focus_set()
+
     def atualizar_proprietario(self):
         if self.condutor_proprietario_var.get():
             self.frame_dados_proprietario.grid_remove()
@@ -1565,7 +1851,7 @@ class GeradorTermosApp:
                 return empresa
 
         raise ValueError(
-            "Empresa não encontrada."
+            "Selecione uma empresa válida."
         )
 
     # =========================================================
@@ -1613,7 +1899,7 @@ class GeradorTermosApp:
 
         if not texto_data:
             raise ValueError(
-                "Informe a data da ocorrência."
+                "Informe a data da ocorrência no formato dd/mm/aaaa."
             )
 
         try:
@@ -1641,7 +1927,7 @@ class GeradorTermosApp:
 
         if not texto_hora:
             raise ValueError(
-                "Informe a hora da ocorrência."
+                "Informe a hora da ocorrência no formato hh:mm."
             )
 
         try:
@@ -1733,7 +2019,7 @@ class GeradorTermosApp:
 
         if not valor_texto:
             raise ValueError(
-                "Informe o valor do pagamento."
+                "Informe o valor do acordo."
             )
 
         try:
@@ -1751,7 +2037,7 @@ class GeradorTermosApp:
 
         if valor <= 0:
             raise ValueError(
-                "O valor deve ser maior que zero."
+                "O valor do acordo deve ser maior que zero."
             )
 
         return valor
@@ -1769,23 +2055,23 @@ class GeradorTermosApp:
         if forma == "pix":
             if not self.chave_pix.get().strip():
                 raise ValueError(
-                    "Informe a chave PIX."
+                    "Informe a chave PIX utilizada para o pagamento."
                 )
 
         else:
             if not self.banco.get().strip():
                 raise ValueError(
-                    "Informe o banco."
+                    "Informe o banco para a transferência."
                 )
 
             if not self.agencia.get().strip():
                 raise ValueError(
-                    "Informe a agência."
+                    "Informe a agência para a transferência."
                 )
 
             if not self.conta.get().strip():
                 raise ValueError(
-                    "Informe a conta."
+                    "Informe a conta para a transferência."
                 )
 
     # =========================================================
@@ -1913,26 +2199,134 @@ class GeradorTermosApp:
                 data_termo=self.data_termo.get()
             )
 
-            arquivo = gerar_documento(
-                termo
+            formato = (
+                self.formato_saida_var
+                .get()
+            )
+
+            if formato == "pdf":
+                extensao = ".pdf"
+                tipos_arquivo = [
+                    (
+                        "Documento PDF",
+                        "*.pdf"
+                    )
+                ]
+                titulo_salvar = "Salvar termo em PDF"
+
+            else:
+                extensao = ".docx"
+                tipos_arquivo = [
+                    (
+                        "Documento do Word",
+                        "*.docx"
+                    )
+                ]
+
+                if formato == "ambos":
+                    titulo_salvar = "Salvar termo em Word e PDF"
+                else:
+                    titulo_salvar = "Salvar termo em Word"
+
+            nome_sugerido = sugerir_nome_arquivo(
+                termo,
+                extensao=extensao
+            )
+
+            caminho_saida = filedialog.asksaveasfilename(
+                parent=self.root,
+                title=titulo_salvar,
+                defaultextension=extensao,
+                filetypes=tipos_arquivo,
+                initialfile=nome_sugerido
+            )
+
+            if not caminho_saida:
+                return
+
+            arquivos = gerar_saida(
+                termo,
+                caminho_saida,
+                formato
+            )
+
+            caminhos_gerados = []
+
+            if arquivos["word"]:
+                caminhos_gerados.append(
+                    f"Word: {arquivos['word']}"
+                )
+
+            if arquivos["pdf"]:
+                caminhos_gerados.append(
+                    f"PDF: {arquivos['pdf']}"
+                )
+
+            texto_arquivos = "\n".join(
+                caminhos_gerados
             )
 
             messagebox.showinfo(
-                "Termo gerado",
+                "Termo gerado com sucesso",
                 (
-                    "Documento gerado com sucesso!\n\n"
-                    f"{arquivo}"
-                )
+                    "O documento foi salvo com sucesso.\n\n"
+                    f"{texto_arquivos}"
+                ),
+                parent=self.root
             )
 
-            self.abrir_documento(
-                arquivo
+            # Abre o Word quando ele fizer parte da saída.
+            if arquivos["word"]:
+                self.abrir_documento(
+                    arquivos["word"]
+                )
+
+            # Quando a saída for somente PDF,
+            # abre o próprio PDF.
+            elif arquivos["pdf"]:
+                self.abrir_documento(
+                    arquivos["pdf"]
+                )
+
+        except ValueError as erro:
+            messagebox.showerror(
+                "Verifique os dados",
+                str(erro),
+                parent=self.root
+            )
+
+        except FileNotFoundError as erro:
+            messagebox.showerror(
+                "Modelo do termo não encontrado",
+                (
+                    "Não foi possível localizar o modelo do Word "
+                    "necessário para gerar este termo.\n\n"
+                    f"Detalhes: {erro}"
+                ),
+                parent=self.root
+            )
+
+        except PermissionError:
+            messagebox.showerror(
+                "Não foi possível salvar o documento",
+                (
+                    "O arquivo não pôde ser salvo.\n\n"
+                    "Verifique se já existe um documento com esse nome "
+                    "aberto no Word ou se você possui permissão para "
+                    "salvar na pasta escolhida."
+                ),
+                parent=self.root
             )
 
         except Exception as erro:
             messagebox.showerror(
-                "Erro",
-                str(erro)
+                "Não foi possível gerar o termo",
+                (
+                    "Ocorreu um problema inesperado durante a geração "
+                    "do documento.\n\n"
+                    f"Detalhes: {erro}"
+                ),
+                parent=self.root
             )
 
     # =========================================================

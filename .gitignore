@@ -1,20 +1,9 @@
-# Ambiente virtual
 .venv/
-venv/
-
-# Cache do Python
 __pycache__/
 *.pyc
-
-# Documentos reais / privados
-modelos/*.docx
-
-# Documentos gerados pelo programa
 saida/
 
-# Arquivos temporários do Word
-~$*.docx
-
-# Arquivos do sistema
-.DS_Store
-Thumbs.db
+# PyInstaller
+build/
+dist/
+*.spec
